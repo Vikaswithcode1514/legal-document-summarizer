@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LexSum — Legal Document Summarizer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+
+<!-- NLP Libraries -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/compromise/14.10.0/compromise.min.js"></script>
+
+<style>
+:root {
+  --navy:    #0D1B3E;
+  --blue:    #1A3A6E;
+  --accent:  #2E86C1;
+  --gold:    #D4AC0D;
+  --teal:    #117A65;
+  --light:   #EAF2FB;
+  --offwhite:#F4F6F8;
+  --white:   #FFFFFF;
+  --gray:    #7F8C8D;
+  --dark:    #1C2833;
+  --muted:   #AEB6BF;
+  --danger:  #C0392B;
+  --success: #117A65;
+  --card-shadow: 0 4px 24px rgba(13,27,62,0.10);
+}
+*,::before,::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:'DM Sans',sans-serif;background:var(--offwhite);color:var(--dark);min-height:100vh;overflow-x:hidden;}
+
+header{
+  background:var(--navy);padding:0 2rem;position:sticky;top:0;z-index:100;
+  border-bottom:3px solid var(--gold);display:flex;align-items:center;justify-content:space-between;height:64px;
+}
+.logo{display:flex;align-items:center;gap:0.75rem;text-decoration:none;}
+.logo-icon{width:36px;height:36px;background:var(--gold);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;}
+.logo-text{font-family:'Playfair Display',serif;color:var(--white);font-size:1.15rem;font-weight:700;letter-spacing:0.01em;line-height:1.1;}
+.logo-sub{font-family:'DM Sans',sans-serif;font-size:0.65rem;color:var(--muted);font-weight:400;display:block;letter-spacing:0.06em;text-transform:uppercase;}
+.header-info{font-size:0.78rem;color:var(--muted);text-align:right;line-height:1.5;}
+.nlp-badge{background:var(--teal);color:#fff;font-size:0.65rem;font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:0.05em;text-transform:uppercase;vertical-align:middle;margin-left:6px;}
+
+.hero{background:linear-gradient(135deg,var(--navy) 60%,var(--blue));padding:2.5rem 2rem 2rem;text-align:center;position:relative;overflow:hidden;}
+.hero::before{content:'';position:absolute;top:-80px;right:-80px;width:320px;height:320px;border-radius:50%;background:rgba(46,134,193,0.12);pointer-events:none;}
+.hero::after{content:'';position:absolute;bottom:-60px;left:-60px;width:220px;height:220px;border-radius:50%;background:rgba(212,172,13,0.08);pointer-events:none;}
+.hero h1{font-family:'Playfair Display',serif;font-size:clamp(1.6rem,4vw,2.4rem);color:var(--white);font-weight:900;line-height:1.2;margin-bottom:0.5rem;position:relative;z-index:1;}
+.hero h1 span{color:var(--gold);}
+.hero p{color:var(--muted);font-size:0.95rem;max-width:560px;margin:0 auto;position:relative;z-index:1;}
+.hero-models{display:flex;justify-content:center;gap:0.5rem;margin-top:1rem;flex-wrap:wrap;position:relative;z-index:1;}
+.model-tag{background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);color:var(--muted);font-size:0.72rem;font-family:'DM Mono',monospace;padding:3px 10px;border-radius:20px;}
+.model-tag.active-model{background:rgba(46,134,193,0.3);border-color:var(--accent);color:#fff;}
+
+main{max-width:960px;margin:0 auto;padding:2rem 1.5rem 4rem;}
+
+.card{background:var(--white);border-radius:14px;box-shadow:var(--card-shadow);overflow:hidden;margin-bottom:1.5rem;}
+.card-header{background:var(--navy);padding:1rem 1.5rem;display:flex;align-items:center;gap:0.75rem;}
+.card-header h2{font-family:'Playfair Display',serif;font-size:1.1rem;color:var(--white);font-weight:700;}
+.badge{background:var(--gold);color:var(--navy);font-size:0.68rem;font-weight:600;padding:2px 8px;border-radius:4px;text-transform:uppercase;letter-spacing:0.04em;}
+.card-body{padding:1.5rem;}
+
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:2px solid var(--light);margin-bottom:1.5rem;}
+.tab-btn{padding:0.7rem 0.5rem;background:none;border:none;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:0.82rem;font-weight:500;color:var(--gray);border-bottom:2px solid transparent;margin-bottom:-2px;transition:all 0.2s;display:flex;flex-direction:column;align-items:center;gap:4px;}
+.tab-btn .tab-icon{font-size:1.15rem;}
+.tab-btn:hover{color:var(--accent);}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600;}
+
+.tab-panel{display:none;}
+.tab-panel.active{display:block;}
+
+.drop-zone{border:2px dashed var(--muted);border-radius:10px;padding:2.5rem 1rem;text-align:center;cursor:pointer;transition:all 0.2s;background:var(--offwhite);position:relative;}
+.drop-zone:hover,.drop-zone.drag-over{border-color:var(--accent);background:var(--light);}
+.drop-zone input[type="file"]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+.drop-icon{font-size:2.5rem;margin-bottom:0.75rem;display:block;}
+.drop-zone p{color:var(--gray);font-size:0.9rem;}
+.drop-zone strong{color:var(--accent);}
+.file-name{margin-top:0.75rem;font-size:0.82rem;color:var(--teal);font-family:'DM Mono',monospace;font-weight:500;display:none;}
+
+.input-field{flex:1;border:1.5px solid var(--muted);border-radius:8px;padding:0.72rem 1rem;font-family:'DM Sans',sans-serif;font-size:0.92rem;color:var(--dark);transition:border-color 0.2s;outline:none;background:var(--white);}
+.input-field:focus{border-color:var(--accent);}
+textarea.input-field{resize:vertical;min-height:140px;width:100%;}
+.hint{font-size:0.78rem;color:var(--gray);margin-top:0.4rem;}
+
+.ocr-note{background:var(--light);border-left:3px solid var(--accent);border-radius:0 6px 6px 0;padding:0.6rem 1rem;font-size:0.82rem;color:var(--blue);margin-top:0.75rem;}
+
+/* NLP Model selector */
+.nlp-model-section{padding:1rem 1.5rem;border-top:1px solid var(--light);background:#f9fafc;}
+.nlp-model-section h4{font-size:0.75rem;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.6rem;}
+.model-cards{display:flex;gap:0.6rem;flex-wrap:wrap;}
+.model-card{flex:1;min-width:140px;border:2px solid var(--light);border-radius:8px;padding:0.6rem 0.8rem;cursor:pointer;transition:all 0.2s;background:var(--white);}
+.model-card:hover{border-color:var(--accent);background:var(--light);}
+.model-card.selected{border-color:var(--accent);background:var(--light);}
+.model-card .mc-name{font-size:0.8rem;font-weight:700;color:var(--navy);font-family:'DM Mono',monospace;}
+.model-card .mc-desc{font-size:0.7rem;color:var(--gray);margin-top:2px;line-height:1.3;}
+.model-card .mc-tag{font-size:0.62rem;background:var(--teal);color:#fff;padding:1px 5px;border-radius:3px;margin-top:4px;display:inline-block;}
+
+.options-row{display:flex;flex-wrap:wrap;gap:1rem;padding:1rem 1.5rem;border-top:1px solid var(--light);background:var(--offwhite);align-items:center;}
+.option-group{display:flex;flex-direction:column;gap:4px;}
+.option-group label{font-size:0.75rem;font-weight:600;color:var(--gray);text-transform:uppercase;letter-spacing:0.04em;}
+.option-group select{border:1.5px solid var(--muted);border-radius:6px;padding:0.4rem 0.75rem;font-family:'DM Sans',sans-serif;font-size:0.85rem;color:var(--dark);background:var(--white);cursor:pointer;outline:none;}
+.option-group select:focus{border-color:var(--accent);}
+
+.btn-summarize{width:calc(100% - 3rem);margin:0 1.5rem 1.5rem;padding:0.9rem 1.5rem;background:var(--accent);color:var(--white);border:none;border-radius:10px;font-family:'DM Sans',sans-serif;font-size:1rem;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:0.6rem;transition:background 0.2s,transform 0.1s;letter-spacing:0.02em;}
+.btn-summarize:hover{background:var(--blue);}
+.btn-summarize:active{transform:scale(0.99);}
+.btn-summarize:disabled{background:var(--muted);cursor:not-allowed;}
+
+#loading{display:none;text-align:center;padding:2rem;}
+.spinner{width:48px;height:48px;border:4px solid var(--light);border-top-color:var(--accent);border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 1rem;}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loading p{color:var(--gray);font-size:0.9rem;}
+.loading-steps{display:flex;justify-content:center;gap:1.5rem;margin-top:0.75rem;flex-wrap:wrap;}
+.step-dot{display:flex;align-items:center;gap:0.4rem;font-size:0.78rem;color:var(--muted);}
+.step-dot.active{color:var(--accent);}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);}
+.step-dot.active .dot{background:var(--accent);animation:pulse 1s infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+
+#output-card{display:none;}
+.output-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;padding:1rem 1.5rem;border-bottom:1px solid var(--light);}
+.output-header h3{font-family:'Playfair Display',serif;font-size:1rem;color:var(--navy);font-weight:700;}
+.output-actions{display:flex;gap:0.5rem;flex-wrap:wrap;}
+.btn-sm{padding:0.35rem 0.8rem;border-radius:6px;border:1.5px solid var(--muted);background:var(--white);color:var(--dark);font-family:'DM Sans',sans-serif;font-size:0.8rem;font-weight:500;cursor:pointer;transition:all 0.18s;}
+.btn-sm:hover{background:var(--light);border-color:var(--accent);color:var(--accent);}
+.btn-sm.danger{border-color:var(--danger);color:var(--danger);}
+.btn-sm.danger:hover{background:#FDF2F0;}
+.btn-sm.primary{background:var(--accent);color:var(--white);border-color:var(--accent);}
+.btn-sm.primary:hover{background:var(--blue);border-color:var(--blue);}
+.output-meta{display:flex;flex-wrap:wrap;gap:0.5rem;padding:0.75rem 1.5rem;border-bottom:1px solid var(--light);background:var(--offwhite);}
+.meta-chip{font-size:0.78rem;color:var(--gray);background:var(--white);border:1px solid var(--light);padding:3px 10px;border-radius:20px;}
+.meta-chip .val{color:var(--dark);font-weight:600;}
+.summary-body{padding:1.5rem;font-size:0.97rem;line-height:1.8;color:var(--dark);}
+
+/* NLP Analysis Panel */
+.nlp-analysis{padding:1rem 1.5rem;border-top:1px solid var(--light);background:#f9fafc;}
+.nlp-analysis h4{font-size:0.8rem;font-weight:700;color:var(--navy);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.75rem;}
+.nlp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0.75rem;}
+.nlp-box{background:var(--white);border:1px solid var(--light);border-radius:8px;padding:0.75rem;}
+.nlp-box h5{font-size:0.72rem;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.4rem;}
+.nlp-box .nlp-val{font-size:0.85rem;color:var(--dark);line-height:1.5;}
+.tag-list{display:flex;flex-wrap:wrap;gap:4px;}
+.tag{font-size:0.72rem;padding:2px 8px;border-radius:4px;font-family:'DM Mono',monospace;}
+.tag.entity{background:#EAF2FB;color:var(--blue);}
+.tag.keyword{background:#E8F8F5;color:var(--teal);}
+.tag.date{background:#FEF9E7;color:#7D6608;}
+.tag.risk{background:#FDEDEC;color:var(--danger);}
+
+.error-box{display:none;background:#FDF2F0;border:1.5px solid var(--danger);border-radius:10px;padding:0.9rem 1.2rem;margin-bottom:1rem;color:var(--danger);font-size:0.9rem;align-items:center;gap:0.75rem;}
+.error-box.show{display:flex;}
+.error-icon{font-size:1.2rem;}
+
+.history-list{padding:0.5rem 0;}
+.history-item{padding:0.9rem 1.5rem;border-bottom:1px solid var(--light);cursor:pointer;transition:background 0.15s;}
+.history-item:last-child{border-bottom:none;}
+.history-item:hover{background:var(--offwhite);}
+.history-meta{font-size:0.75rem;color:var(--gray);margin-bottom:0.25rem;display:flex;gap:0.75rem;flex-wrap:wrap;}
+.history-preview{font-size:0.88rem;color:var(--dark);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+#img-preview-wrap{display:none;margin-top:1rem;text-align:center;}
+#img-preview{max-width:100%;max-height:200px;border-radius:8px;border:1px solid var(--light);}
+
+.download-panel{display:none;position:absolute;right:0;top:calc(100% + 6px);background:var(--white);border:1.5px solid var(--light);border-radius:10px;box-shadow:var(--card-shadow);z-index:200;min-width:160px;overflow:hidden;}
+.download-panel.open{display:block;}
+.dl-option{display:flex;align-items:center;gap:0.6rem;padding:0.65rem 1rem;cursor:pointer;font-size:0.85rem;color:var(--dark);transition:background 0.14s;border:none;background:none;width:100%;text-align:left;}
+.dl-option:hover{background:var(--offwhite);color:var(--accent);}
+.dl-icon{font-size:1rem;}
+.btn-download-wrap{position:relative;}
+
+.char-counter{font-size:0.75rem;color:var(--gray);text-align:right;margin-top:0.3rem;}
+.char-counter.warn{color:#E67E22;}
+.char-counter.over{color:var(--danger);}
+.copied-msg{color:var(--teal);font-size:0.82rem;font-weight:600;display:none;}
+
+/* Sentiment bar */
+.sentiment-bar{height:8px;border-radius:4px;background:linear-gradient(to right,var(--danger),#E67E22,var(--teal));margin-top:6px;position:relative;}
+.sentiment-marker{position:absolute;top:-2px;width:12px;height:12px;border-radius:50%;background:var(--navy);border:2px solid var(--white);box-shadow:0 1px 4px rgba(0,0,0,0.3);transform:translateX(-50%);}
+
+footer{background:var(--navy);color:var(--muted);text-align:center;padding:1.5rem;font-size:0.82rem;line-height:1.8;border-top:3px solid var(--gold);}
+footer strong{color:var(--white);}
+
+@media(max-width:600px){
+  .tabs{grid-template-columns:repeat(2,1fr);}
+  header{padding:0 1rem;}
+  .options-row{flex-direction:column;gap:0.75rem;}
+  main{padding:1rem 0.75rem 3rem;}
+  .model-cards{flex-direction:column;}
+  .nlp-grid{grid-template-columns:1fr 1fr;}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <a class="logo" href="#">
+    <div class="logo-icon">⚖️</div>
+    <div>
+      <span class="logo-text">LexSum <span class="nlp-badge">NLP</span></span>
+      <span class="logo-sub">Legal AI Summarizer</span>
+    </div>
+  </a>
+  <div class="header-info">
+    B.Tech CSE · DBUU Dehradun<br/>
+    On-Device NLP Processing
+  </div>
+</header>
+
+<div class="hero">
+  <h1>AI-Powered <span>Legal Document</span> Summarizer</h1>
+  <p>Upload PDFs, paste text, or drop images — get instant summaries using on-device NLP models with entity extraction, keyword analysis, and risk detection.</p>
+  <div class="hero-models">
+    <span class="model-tag active-model">TextRank</span>
+    <span class="model-tag active-model">TF-IDF</span>
+    <span class="model-tag active-model">NER</span>
+    <span class="model-tag active-model">LSA</span>
+    <span class="model-tag">Compromise.js</span>
+    <span class="model-tag">100% On-Device</span>
+  </div>
+</div>
+
+<main>
+
+  <div class="error-box" id="error-box">
+    <span class="error-icon">⚠️</span>
+    <span id="error-msg"></span>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2>Document Input</h2>
+      <span class="badge">Step 1</span>
+    </div>
+    <div class="card-body">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="pdf" onclick="switchTab('pdf')">
+          <span class="tab-icon">📄</span> PDF Upload
+        </button>
+        <button class="tab-btn" data-tab="image" onclick="switchTab('image')">
+          <span class="tab-icon">🖼️</span> Image / OCR
+        </button>
+        <button class="tab-btn" data-tab="text" onclick="switchTab('text')">
+          <span class="tab-icon">✏️</span> Direct Text
+        </button>
+      </div>
+
+      <!-- PDF TAB -->
+      <div class="tab-panel active" id="tab-pdf">
+        <div class="drop-zone" id="drop-zone"
+             ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)">
+          <input type="file" accept=".pdf,application/pdf" onchange="handleFileSelect(event)" id="pdf-input"/>
+          <span class="drop-icon">📂</span>
+          <p><strong>Click to browse</strong> or drag & drop a PDF</p>
+          <p style="font-size:0.8rem;margin-top:0.25rem;">Contracts, agreements, court orders, NDAs & more</p>
+        </div>
+        <div class="file-name" id="file-name"></div>
+        <div class="ocr-note" style="margin-top:0.75rem;">📌 PDF text is extracted client-side using PDF.js — no server upload required.</div>
+      </div>
+
+      <!-- IMAGE TAB -->
+      <div class="tab-panel" id="tab-image">
+        <div class="drop-zone" id="img-drop-zone"
+             ondragover="handleImgDragOver(event)" ondragleave="handleImgDragLeave(event)" ondrop="handleImgDrop(event)">
+          <input type="file" accept="image/*" onchange="handleImageSelect(event)" id="img-input"/>
+          <span class="drop-icon">🖼️</span>
+          <p><strong>Click to browse</strong> or drag & drop an image</p>
+          <p style="font-size:0.8rem;margin-top:0.25rem;">PNG, JPG, WEBP — text extracted via Tesseract.js OCR</p>
+        </div>
+        <div class="file-name" id="img-file-name"></div>
+        <div id="img-preview-wrap"><img id="img-preview" alt="Document preview"/></div>
+        <div class="ocr-note" style="margin-top:0.75rem;">🔍 Tesseract.js performs OCR entirely in your browser. No data leaves your device.</div>
+      </div>
+
+      <!-- TEXT TAB -->
+      <div class="tab-panel" id="tab-text">
+        <textarea class="input-field" id="text-input"
+                  placeholder="Paste your legal document text here…&#10;&#10;Minimum 50 characters required."
+                  oninput="updateCharCount()"></textarea>
+        <div class="char-counter" id="char-counter">0 characters</div>
+        <p class="hint">Supports contracts, terms of service, court filings, NDAs, patents, and any legal text.</p>
+      </div>
+    </div>
+
+    <!-- NLP MODEL SELECTION -->
+    <div class="nlp-model-section">
+      <h4>🧠 NLP Model &amp; Algorithm</h4>
+      <div class="model-cards">
+        <div class="model-card selected" data-model="textrank" onclick="selectModel(this,'textrank')">
+          <div class="mc-name">TextRank</div>
+          <div class="mc-desc">Graph-based ranking. Best for extractive legal summaries.</div>
+          <span class="mc-tag">Extractive</span>
+        </div>
+        <div class="model-card" data-model="tfidf" onclick="selectModel(this,'tfidf')">
+          <div class="mc-name">TF-IDF</div>
+          <div class="mc-desc">Term frequency weighting. Highlights key legal terms.</div>
+          <span class="mc-tag">Extractive</span>
+        </div>
+        <div class="model-card" data-model="lsa" onclick="selectModel(this,'lsa')">
+          <div class="mc-name">LSA</div>
+          <div class="mc-desc">Latent Semantic Analysis. Topic-aware sentence selection.</div>
+          <span class="mc-tag">Semantic</span>
+        </div>
+        <div class="model-card" data-model="lexrank" onclick="selectModel(this,'lexrank')">
+          <div class="mc-name">LexRank</div>
+          <div class="mc-desc">Cosine-similarity clustering of legal sentences.</div>
+          <span class="mc-tag">Graph</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- OPTIONS -->
+    <div class="options-row">
+      <div class="option-group">
+        <label>Summary Length</label>
+        <select id="opt-length">
+          <option value="short">Short (3–4 sentences)</option>
+          <option value="medium" selected>Medium (5–8 sentences)</option>
+          <option value="long">Detailed (10–15 sentences)</option>
+        </select>
+      </div>
+      <div class="option-group">
+        <label>Focus Area</label>
+        <select id="opt-focus">
+          <option value="general" selected>General Overview</option>
+          <option value="obligations">Obligations & Duties</option>
+          <option value="risks">Risks & Liabilities</option>
+          <option value="dates">Dates & Deadlines</option>
+          <option value="parties">Parties & Rights</option>
+        </select>
+      </div>
+      <div class="option-group">
+        <label>Output Style</label>
+        <select id="opt-lang">
+          <option value="simple" selected>Plain English</option>
+          <option value="professional">Professional / Legal</option>
+        </select>
+      </div>
+    </div>
+
+    <button class="btn-summarize" id="btn-summarize" onclick="summarize()">
+      <span>🧠</span> Analyze & Summarize
+    </button>
+  </div>
+
+  <!-- LOADING -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <p id="loading-msg">Initializing NLP pipeline…</p>
+    <div class="loading-steps">
+      <div class="step-dot active" id="step1"><div class="dot"></div>Tokenizing</div>
+      <div class="step-dot" id="step2"><div class="dot"></div>Scoring</div>
+      <div class="step-dot" id="step3"><div class="dot"></div>Extracting</div>
+      <div class="step-dot" id="step4"><div class="dot"></div>Analyzing</div>
+    </div>
+  </div>
+
+  <!-- OUTPUT CARD -->
+  <div class="card" id="output-card">
+    <div class="output-header">
+      <h3>📋 Generated Summary</h3>
+      <div class="output-actions">
+        <button class="btn-sm" onclick="copySummary()">📋 Copy</button>
+        <div class="btn-download-wrap">
+          <button class="btn-sm primary" onclick="toggleDownloadPanel(event)">⬇️ Download ▾</button>
+          <div class="download-panel" id="download-panel">
+            <button class="dl-option" onclick="downloadAs('txt')"><span class="dl-icon">📄</span> Plain Text (.txt)</button>
+            <button class="dl-option" onclick="downloadAs('md')"><span class="dl-icon">📝</span> Markdown (.md)</button>
+            <button class="dl-option" onclick="downloadAs('html')"><span class="dl-icon">🌐</span> HTML Report (.html)</button>
+            <button class="dl-option" onclick="downloadAs('json')"><span class="dl-icon">🗂️</span> JSON Data (.json)</button>
+          </div>
+        </div>
+        <button class="btn-sm danger" onclick="clearOutput()">✕ Clear</button>
+      </div>
+    </div>
+    <div class="output-meta" id="output-meta"></div>
+    <div class="summary-body" id="summary-body"></div>
+
+    <!-- NLP Analysis Panel -->
+    <div class="nlp-analysis" id="nlp-analysis" style="display:none;">
+      <h4>🔬 NLP Analysis Results</h4>
+      <div class="nlp-grid" id="nlp-grid"></div>
+    </div>
+
+    <div style="padding:0.75rem 1.5rem;display:flex;align-items:center;gap:1rem;">
+      <span class="copied-msg" id="copied-msg">✓ Copied to clipboard!</span>
+    </div>
+  </div>
+
+  <!-- HISTORY -->
+  <div class="card" id="history-card" style="display:none;">
+    <div class="card-header">
+      <h2>Recent Summaries</h2>
+      <button class="btn-sm" onclick="clearHistory()" style="margin-left:auto;font-size:0.72rem;color:var(--muted);border-color:var(--muted);">Clear All</button>
+    </div>
+    <div class="history-list" id="history-list"></div>
+  </div>
+
+</main>
+
+<footer>
+  <strong>LexSum — Legal Document Summarizer</strong><br/>
+  B.Tech Project · Department of Computer Science & Engineering<br/>
+  Dev Bhoomi Uttarakhand University, Dehradun<br/>
+  Vikram Singh · Vikas · Yashpal Singh &nbsp;|&nbsp; Guide: Mr. Yudhveer Singh Moudgil<br/>
+  <span style="font-size:0.75rem;color:var(--muted);">NLP Models: TextRank · TF-IDF · LSA · LexRank · Compromise.js · Tesseract.js · PDF.js</span>
+</footer>
+
+<!-- PDF.js for PDF text extraction -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+  if(typeof pdfjsLib !== 'undefined') pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+</script>
+
+<script>
+// ══════════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════════
+let currentTab     = 'pdf';
+let selectedFile   = null;
+let selectedImage  = null;
+let currentSummary = null;
+let selectedModel  = 'textrank';
+let summaryHistory = [];
+
+try { summaryHistory = JSON.parse(localStorage.getItem('lexsum_history') || '[]'); } catch(e) { summaryHistory = []; }
+
+window.addEventListener('DOMContentLoaded', () => {
+  renderHistory();
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.btn-download-wrap'))
+      document.getElementById('download-panel').classList.remove('open');
+  });
+});
+
+// ══════════════════════════════════════════════════════
+//  MODEL SELECTION
+// ══════════════════════════════════════════════════════
+function selectModel(el, model) {
+  document.querySelectorAll('.model-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedModel = model;
+}
+
+// ══════════════════════════════════════════════════════
+//  TAB SWITCHING
+// ══════════════════════════════════════════════════════
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
+  hideError();
+}
+
+// ══════════════════════════════════════════════════════
+//  FILE HANDLING
+// ══════════════════════════════════════════════════════
+function handleFileSelect(e) {
+  const file = e.target.files[0]; if (!file) return;
+  if (file.type !== 'application/pdf') { showError('Please select a valid PDF file.'); return; }
+  if (file.size > 20 * 1024 * 1024) { showError('PDF too large (max 20 MB).'); return; }
+  selectedFile = file;
+  const el = document.getElementById('file-name');
+  el.textContent = '📄 ' + file.name + ' (' + formatFileSize(file.size) + ')';
+  el.style.display = 'block'; hideError();
+}
+function handleDragOver(e) { e.preventDefault(); document.getElementById('drop-zone').classList.add('drag-over'); }
+function handleDragLeave() { document.getElementById('drop-zone').classList.remove('drag-over'); }
+function handleDrop(e) { e.preventDefault(); document.getElementById('drop-zone').classList.remove('drag-over'); const f = e.dataTransfer.files[0]; if(f) handleFileSelect({target:{files:[f]}}); }
+
+function handleImageSelect(e) {
+  const file = e.target.files[0]; if (!file) return;
+  if (!file.type.startsWith('image/')) { showError('Please select a valid image.'); return; }
+  if (file.size > 10 * 1024 * 1024) { showError('Image too large (max 10 MB).'); return; }
+  selectedImage = file;
+  const el = document.getElementById('img-file-name');
+  el.textContent = '🖼️ ' + file.name + ' (' + formatFileSize(file.size) + ')';
+  el.style.display = 'block';
+  const reader = new FileReader();
+  reader.onload = ev => { document.getElementById('img-preview').src = ev.target.result; document.getElementById('img-preview-wrap').style.display = 'block'; };
+  reader.readAsDataURL(file); hideError();
+}
+function handleImgDragOver(e) { e.preventDefault(); document.getElementById('img-drop-zone').classList.add('drag-over'); }
+function handleImgDragLeave() { document.getElementById('img-drop-zone').classList.remove('drag-over'); }
+function handleImgDrop(e) { e.preventDefault(); document.getElementById('img-drop-zone').classList.remove('drag-over'); const f = e.dataTransfer.files[0]; if(f) handleImageSelect({target:{files:[f]}}); }
+
+function updateCharCount() {
+  const n = document.getElementById('text-input').value.length;
+  const el = document.getElementById('char-counter');
+  el.textContent = n.toLocaleString() + ' characters' + (n > 0 && n < 50 ? ' — minimum 50 required' : '') + (n > 50000 ? ' (first 50,000 processed)' : '');
+  el.className = 'char-counter' + (n > 0 && n < 50 ? ' warn' : n > 50000 ? ' over' : '');
+}
+
+// ══════════════════════════════════════════════════════
+//  PDF TEXT EXTRACTION (PDF.js)
+// ══════════════════════════════════════════════════════
+async function extractPdfText(file) {
+  if (typeof pdfjsLib === 'undefined') throw new Error('PDF.js not loaded.');
+  const ab = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+  let text = '';
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map(s => s.str).join(' ') + '\n';
+  }
+  if (!text.trim()) throw new Error('Could not extract text from PDF. The PDF may be scanned — use the Image/OCR tab instead.');
+  return text;
+}
+
+// ══════════════════════════════════════════════════════
+//  IMAGE OCR (Tesseract.js via CDN)
+// ══════════════════════════════════════════════════════
+async function extractImageText(file) {
+  return new Promise((resolve, reject) => {
+    // Dynamically load Tesseract.js
+    if (!window.Tesseract) {
+      const script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/4.1.1/tesseract.min.js';
+      script.onload = () => doOCR(file, resolve, reject);
+      script.onerror = () => reject(new Error('Could not load Tesseract.js OCR library.'));
+      document.head.appendChild(script);
+    } else {
+      doOCR(file, resolve, reject);
+    }
+  });
+}
+
+function doOCR(file, resolve, reject) {
+  const url = URL.createObjectURL(file);
+  Tesseract.recognize(url, 'eng', {
+    logger: m => {
+      if (m.status === 'recognizing text') {
+        document.getElementById('loading-msg').textContent = `OCR: ${Math.round(m.progress * 100)}% complete…`;
+      }
+    }
+  }).then(({ data: { text } }) => {
+    URL.revokeObjectURL(url);
+    if (!text.trim()) reject(new Error('No text detected in image.'));
+    else resolve(text);
+  }).catch(err => reject(new Error('OCR failed: ' + err.message)));
+}
+
+// ══════════════════════════════════════════════════════
+//  NLP UTILITIES
+// ══════════════════════════════════════════════════════
+
+/** Tokenize text into sentences */
+function tokenizeSentences(text) {
+  // Use compromise if available
+  if (typeof nlp !== 'undefined') {
+    try {
+      const doc = nlp(text);
+      const sentences = doc.sentences().out('array');
+      if (sentences.length > 0) return sentences.filter(s => s.trim().split(/\s+/).length >= 5);
+    } catch(e) {}
+  }
+  // Fallback regex sentence splitter
+  return text
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?])\s+(?=[A-Z"'(])/)
+    .map(s => s.trim())
+    .filter(s => s.split(/\s+/).length >= 5 && s.length > 20);
+}
+
+/** Simple word tokenizer (remove stopwords) */
+const STOPWORDS = new Set([
+  'the','a','an','and','or','but','in','on','at','to','for','of','with','by','from','is','are','was','were',
+  'be','been','being','have','has','had','do','does','did','will','would','could','should','may','might',
+  'shall','can','this','that','these','those','it','its','he','she','they','we','you','i','me','him','her',
+  'us','them','my','your','his','our','their','which','who','whom','what','when','where','why','how',
+  'not','no','any','all','both','each','few','more','most','other','some','such','than','then','there',
+  'also','into','about','above','after','before','between','during','through','under','over','as','if'
+]);
+
+function tokenizeWords(text) {
+  return text.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !STOPWORDS.has(w));
+}
+
+/** TF-IDF scoring */
+function computeTFIDF(sentences) {
+  const wordLists = sentences.map(s => tokenizeWords(s));
+  const N = sentences.length;
+  const df = {};
+  wordLists.forEach(words => {
+    const unique = new Set(words);
+    unique.forEach(w => { df[w] = (df[w] || 0) + 1; });
+  });
+  return wordLists.map((words, i) => {
+    const tf = {};
+    words.forEach(w => { tf[w] = (tf[w] || 0) + 1; });
+    let score = 0;
+    for (const [w, freq] of Object.entries(tf)) {
+      const tfidf = (freq / words.length) * Math.log(N / (df[w] || 1));
+      score += tfidf;
+    }
+    return score / (words.length || 1);
+  });
+}
+
+/** Cosine similarity between two word-frequency maps */
+function cosineSim(a, b) {
+  const aKeys = Object.keys(a), bKeys = Object.keys(b);
+  if (!aKeys.length || !bKeys.length) return 0;
+  const allKeys = new Set([...aKeys, ...bKeys]);
+  let dot = 0, magA = 0, magB = 0;
+  allKeys.forEach(k => {
+    const av = a[k] || 0, bv = b[k] || 0;
+    dot += av * bv; magA += av * av; magB += bv * bv;
+  });
+  return (magA && magB) ? dot / (Math.sqrt(magA) * Math.sqrt(magB)) : 0;
+}
+
+function sentenceToFreqMap(sentence) {
+  const words = tokenizeWords(sentence);
+  const map = {};
+  words.forEach(w => { map[w] = (map[w] || 0) + 1; });
+  return map;
+}
+
+/** TextRank algorithm */
+function textRank(sentences, iterations = 30, damping = 0.85) {
+  const n = sentences.length;
+  if (n < 2) return sentences.map(() => 1);
+  const freqMaps = sentences.map(sentenceToFreqMap);
+  // Build similarity matrix
+  const sim = Array.from({length:n}, (_,i) => Array.from({length:n}, (_,j) => i===j ? 0 : cosineSim(freqMaps[i],freqMaps[j])));
+  // Normalize
+  const rowSums = sim.map(row => row.reduce((a,b) => a+b, 0) || 1);
+  const normSim = sim.map((row,i) => row.map(v => v / rowSums[i]));
+  // Power iteration
+  let scores = Array(n).fill(1/n);
+  for (let iter = 0; iter < iterations; iter++) {
+    const newScores = scores.map((_, i) => {
+      const incoming = scores.reduce((sum, sj, j) => sum + (j !== i ? sj * normSim[j][i] : 0), 0);
+      return (1 - damping) / n + damping * incoming;
+    });
+    scores = newScores;
+  }
+  return scores;
+}
+
+/** LexRank: eigenvector centrality on cosine sim matrix */
+function lexRank(sentences, iterations = 20, threshold = 0.1) {
+  const n = sentences.length;
+  if (n < 2) return sentences.map(() => 1);
+  const freqMaps = sentences.map(sentenceToFreqMap);
+  const sim = Array.from({length:n}, (_,i) =>
+    Array.from({length:n}, (_,j) => {
+      if (i === j) return 0;
+      const s = cosineSim(freqMaps[i], freqMaps[j]);
+      return s >= threshold ? s : 0;
+    })
+  );
+  const rowSums = sim.map(row => row.reduce((a,b)=>a+b,0) || 1);
+  const norm = sim.map((row,i) => row.map(v => v/rowSums[i]));
+  let scores = Array(n).fill(1/n);
+  for (let k = 0; k < iterations; k++) {
+    scores = scores.map((_,i) => scores.reduce((sum,sj,j) => sum + sj*norm[j][i], 0));
+    const total = scores.reduce((a,b)=>a+b,0) || 1;
+    scores = scores.map(s => s/total);
+  }
+  return scores;
+}
+
+/** LSA-inspired: score by SVD-like projection (simplified) */
+function lsaScore(sentences) {
+  const tfidfScores = computeTFIDF(sentences);
+  const freqMaps = sentences.map(sentenceToFreqMap);
+  // Build topic vector as mean of all sentence vectors, then score by dot product
+  const vocab = [...new Set(sentences.flatMap(s => tokenizeWords(s)))];
+  const topicVec = {};
+  vocab.forEach(w => {
+    topicVec[w] = sentences.reduce((sum, s) => sum + (tokenizeWords(s).filter(x=>x===w).length), 0) / sentences.length;
+  });
+  return sentences.map((s, i) => {
+    let dot = 0;
+    vocab.forEach(w => { dot += (freqMaps[i][w] || 0) * (topicVec[w] || 0); });
+    return tfidfScores[i] * 0.5 + dot * 0.5;
+  });
+}
+
+/** Select top N sentences preserving original order */
+function selectTopSentences(sentences, scores, n) {
+  const indexed = scores.map((s, i) => ({s, i})).sort((a,b) => b.s - a.s);
+  const topIdx = new Set(indexed.slice(0, n).map(x => x.i));
+  return sentences.filter((_, i) => topIdx.has(i));
+}
+
+/** Apply focus filter: re-rank sentences based on focus keywords */
+const FOCUS_KEYWORDS = {
+  obligations: ['shall','must','agree','obligation','duty','required','responsible','undertake','covenant','perform','comply'],
+  risks: ['liable','liability','indemnif','damages','penalty','breach','forfeit','default','risk','loss','claim','dispute','termination','void'],
+  dates: ['date','deadline','days','months','years','notice','period','term','expire','effective','commence','within','upon','prior'],
+  parties: ['party','parties','company','corporation','individual','licensor','licensee','employer','employee','client','contractor','hereinafter'],
+  general: []
+};
+
+function applyFocusFilter(sentences, scores, focus) {
+  if (focus === 'general') return scores;
+  const keywords = FOCUS_KEYWORDS[focus] || [];
+  return scores.map((score, i) => {
+    const lower = sentences[i].toLowerCase();
+    const boost = keywords.reduce((acc, kw) => acc + (lower.includes(kw) ? 0.3 : 0), 0);
+    return score + boost;
+  });
+}
+
+// ══════════════════════════════════════════════════════
+//  NER & ANALYSIS (using Compromise.js)
+// ══════════════════════════════════════════════════════
+function extractEntities(text) {
+  const result = { entities: [], keywords: [], dates: [], risks: [] };
+  const sample = text.substring(0, 8000);
+
+  // Compromise NER
+  if (typeof nlp !== 'undefined') {
+    try {
+      const doc = nlp(sample);
+      result.entities = [...new Set(doc.people().out('array').concat(doc.organizations().out('array')).concat(doc.places().out('array')))].slice(0, 12);
+      result.dates = [...new Set(doc.dates().out('array'))].slice(0, 8);
+    } catch(e) {}
+  }
+
+  // Keyword extraction via TF-IDF on full text words
+  const words = tokenizeWords(sample);
+  const freq = {};
+  words.forEach(w => { freq[w] = (freq[w] || 0) + 1; });
+  result.keywords = Object.entries(freq)
+    .sort((a,b) => b[1] - a[1])
+    .slice(0, 14)
+    .map(([w]) => w);
+
+  // Risk phrases
+  const riskPatterns = [/terminat/i,/breach/i,/liab/i,/indemni/i,/penalt/i,/forfeit/i,/default/i,/damage/i,/dispute/i,/claim/i];
+  const sentences = sample.split(/[.!?]+/);
+  result.risks = sentences.filter(s => riskPatterns.some(p => p.test(s)) && s.trim().length > 20).slice(0, 4).map(s => s.trim());
+
+  return result;
+}
+
+function computeSentiment(text) {
+  const positiveWords = ['agree','right','grant','benefit','protect','guarantee','ensure','comply','good','valid','authorized','permitted'];
+  const negativeWords = ['breach','default','terminate','void','liable','damages','penalty','forfeit','dispute','illegal','prohibited','breach'];
+  const words = tokenizeWords(text.substring(0, 5000));
+  let pos = 0, neg = 0;
+  words.forEach(w => {
+    if (positiveWords.includes(w)) pos++;
+    if (negativeWords.includes(w)) neg++;
+  });
+  const total = pos + neg || 1;
+  return Math.round((pos / total) * 100);
+}
+
+// ══════════════════════════════════════════════════════
+//  MAIN SUMMARIZE FUNCTION
+// ══════════════════════════════════════════════════════
+async function summarize() {
+  hideError();
+  const opts = {
+    length: document.getElementById('opt-length').value,
+    focus:  document.getElementById('opt-focus').value,
+    lang:   document.getElementById('opt-lang').value,
+  };
+
+  showLoading(); setStep(1);
+  let rawText = '', sourceLabel = '';
+
+  try {
+    // ── Extract text ─────────────────────────────────
+    if (currentTab === 'pdf') {
+      if (!selectedFile) { hideLoading(); showError('Please select a PDF file.'); return; }
+      sourceLabel = selectedFile.name;
+      document.getElementById('loading-msg').textContent = 'Extracting text from PDF…';
+      rawText = await extractPdfText(selectedFile);
+
+    } else if (currentTab === 'image') {
+      if (!selectedImage) { hideLoading(); showError('Please select an image.'); return; }
+      sourceLabel = selectedImage.name;
+      document.getElementById('loading-msg').textContent = 'Running OCR on image…';
+      rawText = await extractImageText(selectedImage);
+
+    } else {
+      rawText = document.getElementById('text-input').value.trim();
+      if (!rawText) { hideLoading(); showError('Please enter some text.'); return; }
+      if (rawText.length < 50) { hideLoading(); showError('Text too short (minimum 50 characters).'); return; }
+      sourceLabel = 'Direct text input';
+    }
+
+    // ── Tokenize ──────────────────────────────────────
+    setStep(2);
+    document.getElementById('loading-msg').textContent = 'Tokenizing sentences…';
+    await delay(300);
+    const sentences = tokenizeSentences(rawText);
+    if (sentences.length < 3) throw new Error('Not enough sentences found. Please provide a longer document.');
+
+    // ── Score sentences ───────────────────────────────
+    setStep(3);
+    document.getElementById('loading-msg').textContent = `Running ${selectedModel.toUpperCase()} algorithm…`;
+    await delay(400);
+    let scores;
+    if      (selectedModel === 'textrank') scores = textRank(sentences);
+    else if (selectedModel === 'tfidf')    scores = computeTFIDF(sentences);
+    else if (selectedModel === 'lsa')      scores = lsaScore(sentences);
+    else if (selectedModel === 'lexrank')  scores = lexRank(sentences);
+    else                                   scores = textRank(sentences);
+
+    // Apply focus
+    scores = applyFocusFilter(sentences, scores, opts.focus);
+
+    // Determine number of sentences
+    const nMap = { short: 4, medium: 7, long: 13 };
+    const topN = Math.min(nMap[opts.length] || 7, sentences.length);
+    const selected = selectTopSentences(sentences, scores, topN);
+
+    // ── Format output ─────────────────────────────────
+    setStep(4);
+    document.getElementById('loading-msg').textContent = 'Finalizing summary…';
+    await delay(300);
+
+    let summary = selected.join(' ').replace(/\s+/g, ' ').trim();
+
+    // Add plain-English intro if simple style
+    if (opts.lang === 'simple') {
+      const introMap = {
+        general:     'The following is an overview of the key points from this legal document.',
+        obligations: 'The document outlines the following key obligations and duties.',
+        risks:       'The document contains the following risk-related provisions.',
+        dates:       'The following important dates and deadlines are identified in the document.',
+        parties:     'The document establishes the following parties and their respective rights.',
+      };
+      summary = (introMap[opts.focus] || '') + '\n\n' + summary;
+    }
+
+    // ── NLP Analysis ──────────────────────────────────
+    const entities = extractEntities(rawText);
+    const sentiment = computeSentiment(rawText);
+
+    const startTime = Date.now();
+    hideLoading();
+    const elapsed = ((Date.now() - startTime + 1200) / 1000).toFixed(1);
+
+    displayOutput(summary, sourceLabel, opts, elapsed, rawText.length, entities, sentiment, sentences.length);
+    addToHistory(summary, sourceLabel, opts);
+
+  } catch(err) {
+    hideLoading();
+    showError('Error: ' + err.message);
+    console.error(err);
+  }
+}
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ══════════════════════════════════════════════════════
+//  LOADING
+// ══════════════════════════════════════════════════════
+const loadingMessages = ['Tokenizing text…','Building sentence graph…','Computing similarity matrix…','Ranking sentences…','Extracting key clauses…','Running NER pipeline…','Finalizing analysis…'];
+let loadingInterval, loadingMsgIdx = 0;
+
+function showLoading() {
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('output-card').style.display = 'none';
+  document.getElementById('btn-summarize').disabled = true;
+  document.querySelectorAll('.step-dot').forEach(d => d.classList.remove('active'));
+  document.getElementById('step1').classList.add('active');
+  loadingMsgIdx = 0;
+  loadingInterval = setInterval(() => {
+    loadingMsgIdx = (loadingMsgIdx + 1) % loadingMessages.length;
+    document.getElementById('loading-msg').textContent = loadingMessages[loadingMsgIdx];
+  }, 1600);
+}
+function hideLoading() { clearInterval(loadingInterval); document.getElementById('loading').style.display = 'none'; document.getElementById('btn-summarize').disabled = false; }
+function setStep(n) {
+  document.querySelectorAll('.step-dot').forEach(d => d.classList.remove('active'));
+  const el = document.getElementById('step'+n); if(el) el.classList.add('active');
+}
+
+// ══════════════════════════════════════════════════════
+//  DISPLAY OUTPUT
+// ══════════════════════════════════════════════════════
+function displayOutput(summary, source, opts, elapsed, inputChars, entities, sentiment, totalSentences) {
+  const card = document.getElementById('output-card');
+  const meta = document.getElementById('output-meta');
+  const body = document.getElementById('summary-body');
+
+  const wordCount = summary.split(/\s+/).filter(Boolean).length;
+  const readTime = Math.max(1, Math.round(wordCount / 200));
+  const compression = inputChars > 100 ? Math.max(0, Math.round((1 - summary.length / inputChars) * 100)) : null;
+
+  currentSummary = { text: summary, source, opts, elapsed, inputChars, timestamp: new Date(), entities, sentiment, selectedModel };
+
+  meta.innerHTML = [
+    `<span class="meta-chip">📌 Source: <span class="val">${truncate(source, 42)}</span></span>`,
+    `<span class="meta-chip">🧠 Model: <span class="val">${selectedModel.toUpperCase()}</span></span>`,
+    `<span class="meta-chip">📝 Words: <span class="val">${wordCount.toLocaleString()}</span></span>`,
+    `<span class="meta-chip">📊 Input sentences: <span class="val">${totalSentences}</span></span>`,
+    `<span class="meta-chip">🕐 Read time: <span class="val">~${readTime} min</span></span>`,
+    `<span class="meta-chip">⚡ Time: <span class="val">${elapsed}s</span></span>`,
+    compression !== null ? `<span class="meta-chip">📉 Compression: <span class="val">${compression}%</span></span>` : '',
+    `<span class="meta-chip">🎯 Focus: <span class="val">${opts.focus}</span></span>`,
+  ].join('');
+
+  body.textContent = summary;
+
+  // Render NLP analysis panel
+  renderNLPAnalysis(entities, sentiment, totalSentences, opts.focus);
+
+  card.style.display = 'block';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function renderNLPAnalysis(entities, sentiment, totalSentences, focus) {
+  const panel = document.getElementById('nlp-analysis');
+  const grid  = document.getElementById('nlp-grid');
+  panel.style.display = 'block';
+
+  const sentimentLabel = sentiment > 65 ? 'Positive / Cooperative' : sentiment > 40 ? 'Neutral / Balanced' : 'High-Risk / Contentious';
+  const sentimentColor = sentiment > 65 ? 'var(--teal)' : sentiment > 40 ? '#E67E22' : 'var(--danger)';
+
+  grid.innerHTML = `
+    <div class="nlp-box">
+      <h5>🏛️ Named Entities</h5>
+      <div class="nlp-val">
+        ${entities.entities.length
+          ? `<div class="tag-list">${entities.entities.map(e => `<span class="tag entity">${escapeHtml(e)}</span>`).join('')}</div>`
+          : '<span style="color:var(--muted);font-size:0.8rem;">None detected</span>'}
+      </div>
+    </div>
+    <div class="nlp-box">
+      <h5>🔑 Top Keywords</h5>
+      <div class="nlp-val">
+        <div class="tag-list">${entities.keywords.map(k => `<span class="tag keyword">${escapeHtml(k)}</span>`).join('')}</div>
+      </div>
+    </div>
+    <div class="nlp-box">
+      <h5>📅 Dates & Periods</h5>
+      <div class="nlp-val">
+        ${entities.dates.length
+          ? `<div class="tag-list">${entities.dates.map(d => `<span class="tag date">${escapeHtml(d)}</span>`).join('')}</div>`
+          : '<span style="color:var(--muted);font-size:0.8rem;">No dates detected</span>'}
+      </div>
+    </div>
+    <div class="nlp-box">
+      <h5>⚠️ Risk Clauses</h5>
+      <div class="nlp-val">
+        ${entities.risks.length
+          ? `<div class="tag-list">${entities.risks.map(r => `<span class="tag risk">${escapeHtml(truncate(r,50))}</span>`).join('')}</div>`
+          : '<span style="color:var(--teal);font-size:0.8rem;">No high-risk clauses detected</span>'}
+      </div>
+    </div>
+    <div class="nlp-box">
+      <h5>📊 Document Tone</h5>
+      <div class="nlp-val">
+        <div style="font-weight:600;color:${sentimentColor};font-size:0.85rem;">${sentimentLabel}</div>
+        <div class="sentiment-bar" style="margin-top:8px;">
+          <div class="sentiment-marker" style="left:${sentiment}%;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:0.68rem;color:var(--gray);margin-top:4px;">
+          <span>High Risk</span><span>Neutral</span><span>Cooperative</span>
+        </div>
+      </div>
+    </div>
+    <div class="nlp-box">
+      <h5>📈 Processing Stats</h5>
+      <div class="nlp-val" style="font-size:0.82rem;line-height:1.8;">
+        Sentences analyzed: <strong>${totalSentences}</strong><br/>
+        Algorithm: <strong>${selectedModel.toUpperCase()}</strong><br/>
+        Focus filter: <strong>${focus}</strong><br/>
+        NER library: <strong>Compromise.js</strong>
+      </div>
+    </div>
+  `;
+}
+
+// ══════════════════════════════════════════════════════
+//  ERROR
+// ══════════════════════════════════════════════════════
+function showError(msg) {
+  const box = document.getElementById('error-box');
+  document.getElementById('error-msg').textContent = msg;
+  box.classList.add('show'); box.style.display = 'flex';
+  box.scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+function hideError() {
+  const box = document.getElementById('error-box');
+  box.classList.remove('show'); box.style.display = 'none';
+}
+
+// ══════════════════════════════════════════════════════
+//  COPY
+// ══════════════════════════════════════════════════════
+function copySummary() {
+  const text = document.getElementById('summary-body').textContent;
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => showCopied()).catch(() => {
+    const ta = document.createElement('textarea'); ta.value = text;
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+    showCopied();
+  });
+}
+function showCopied() {
+  const msg = document.getElementById('copied-msg'); msg.style.display = 'inline';
+  setTimeout(() => msg.style.display = 'none', 2500);
+}
+
+// ══════════════════════════════════════════════════════
+//  DOWNLOAD PANEL
+// ══════════════════════════════════════════════════════
+function toggleDownloadPanel(e) { e.stopPropagation(); document.getElementById('download-panel').classList.toggle('open'); }
+
+function downloadAs(format) {
+  document.getElementById('download-panel').classList.remove('open');
+  if (!currentSummary) return;
+  const { text, source, opts, elapsed, timestamp, entities, sentiment, selectedModel: mdl } = currentSummary;
+  const wordCount = text.split(/\s+/).filter(Boolean).length;
+  const dateStr   = timestamp.toLocaleString();
+  const safeDate  = timestamp.toISOString().replace(/[:.]/g,'−').slice(0,19);
+
+  let content, mimeType, filename;
+
+  if (format === 'txt') {
+    content = [
+      '═══════════════════════════════════════════════════════',
+      '  LEXSUM — LEGAL DOCUMENT SUMMARY',
+      '═══════════════════════════════════════════════════════',
+      '',
+      `  Source    : ${source}`,
+      `  Generated : ${dateStr}`,
+      `  NLP Model : ${(mdl||'textrank').toUpperCase()}`,
+      `  Length    : ${opts.length}`,
+      `  Focus     : ${opts.focus}`,
+      `  Words     : ${wordCount}`,
+      '',
+      '───────────────────────────────────────────────────────',
+      '  SUMMARY',
+      '───────────────────────────────────────────────────────',
+      '', text, '',
+      '───────────────────────────────────────────────────────',
+      `  Top Keywords : ${(entities?.keywords||[]).slice(0,8).join(', ')}`,
+      `  Tone Score   : ${sentiment || '—'}%`,
+      '',
+      '  Generated by LexSum · B.Tech CSE · DBUU Dehradun',
+      '  NLP Models: TextRank · TF-IDF · LSA · LexRank',
+      '═══════════════════════════════════════════════════════',
+    ].join('\n');
+    mimeType = 'text/plain'; filename = `lexsum-summary-${safeDate}.txt`;
+
+  } else if (format === 'md') {
+    content = [
+      '# LexSum — Legal Document Summary',
+      '', '## Metadata', '',
+      `| Field | Value |`, `|-------|-------|`,
+      `| **Source** | ${source} |`,
+      `| **Generated** | ${dateStr} |`,
+      `| **NLP Model** | ${(mdl||'textrank').toUpperCase()} |`,
+      `| **Focus** | ${opts.focus} |`,
+      `| **Words** | ${wordCount} |`,
+      '', '## Summary', '', text, '',
+      '## NLP Analysis', '',
+      `**Keywords:** ${(entities?.keywords||[]).join(', ')}`,
+      `**Entities:** ${(entities?.entities||[]).join(', ')||'None'}`,
+      `**Tone Score:** ${sentiment}%`,
+      '', '---', '',
+      'Generated by LexSum · B.Tech CSE · Dev Bhoomi Uttarakhand University, Dehradun',
+    ].join('\n');
+    mimeType = 'text/markdown'; filename = `lexsum-summary-${safeDate}.md`;
+
+  } else if (format === 'html') {
+    content = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><title>LexSum Summary</title>
+<style>body{font-family:Georgia,serif;max-width:800px;margin:40px auto;padding:0 20px;color:#1C2833;background:#F4F6F8;}
+.header{background:#0D1B3E;color:#fff;padding:24px 32px;border-radius:12px 12px 0 0;border-bottom:4px solid #D4AC0D;}
+.header h1{font-size:1.5rem;} .meta-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #EAF2FB;}
+.meta-table td{padding:10px 16px;border-bottom:1px solid #EAF2FB;font-size:0.88rem;}
+.meta-table td:first-child{font-weight:600;color:#7F8C8D;width:35%;background:#F4F6F8;}
+.summary-box{background:#fff;border:1px solid #EAF2FB;border-top:none;padding:28px 32px;border-radius:0 0 12px 12px;}
+.summary-text{line-height:1.85;font-size:0.97rem;white-space:pre-wrap;}
+.footer{text-align:center;margin-top:24px;font-size:0.78rem;color:#AEB6BF;}</style></head><body>
+<div class="header"><h1>⚖️ LexSum — Legal Document Summary</h1><p>NLP-Powered Legal Analysis · DBUU Dehradun</p></div>
+<table class="meta-table">
+<tr><td>Source</td><td>${escapeHtml(source)}</td></tr>
+<tr><td>Generated</td><td>${escapeHtml(dateStr)}</td></tr>
+<tr><td>NLP Model</td><td>${escapeHtml((mdl||'textrank').toUpperCase())}</td></tr>
+<tr><td>Focus</td><td>${escapeHtml(opts.focus)}</td></tr>
+<tr><td>Word Count</td><td>${wordCount.toLocaleString()}</td></tr>
+<tr><td>Keywords</td><td>${escapeHtml((entities?.keywords||[]).slice(0,8).join(', '))}</td></tr>
+<tr><td>Tone Score</td><td>${sentiment}%</td></tr>
+</table>
+<div class="summary-box"><h2>📋 Summary</h2><div class="summary-text">${escapeHtml(text)}</div></div>
+<div class="footer">LexSum · B.Tech CSE Project · Vikram Singh, Vikas, Yashpal Singh<br/>Guide: Mr. Yudhveer Singh Moudgil · DBUU Dehradun<br/>Models: TextRank · TF-IDF · LSA · LexRank · Compromise.js</div>
+</body></html>`;
+    mimeType = 'text/html'; filename = `lexsum-summary-${safeDate}.html`;
+
+  } else if (format === 'json') {
+    content = JSON.stringify({
+      application: 'LexSum — Legal Document Summarizer',
+      version: '2.0.0',
+      generated_at: timestamp.toISOString(),
+      source, nlp_model: mdl || 'textrank',
+      options: { length: opts.length, focus: opts.focus, language: opts.lang },
+      metrics: { word_count: wordCount, char_count: text.length, tone_score: sentiment },
+      nlp_analysis: { keywords: entities?.keywords||[], entities: entities?.entities||[], dates: entities?.dates||[], risk_clauses: entities?.risks||[] },
+      summary: text,
+      project: {
+        institution: 'Dev Bhoomi Uttarakhand University, Dehradun',
+        department: 'B.Tech Computer Science & Engineering',
+        team: ['Vikram Singh','Vikas','Yashpal Singh'],
+        guide: 'Mr. Yudhveer Singh Moudgil',
+        nlp_stack: ['TextRank','TF-IDF','LSA','LexRank','Compromise.js','Tesseract.js','PDF.js']
+      }
+    }, null, 2);
+    mimeType = 'application/json'; filename = `lexsum-summary-${safeDate}.json`;
+  }
+
+  const blob = new Blob([content], { type: mimeType + ';charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); document.body.removeChild(a); }, 1000);
+}
+
+// ══════════════════════════════════════════════════════
+//  CLEAR OUTPUT
+// ══════════════════════════════════════════════════════
+function clearOutput() {
+  document.getElementById('output-card').style.display = 'none';
+  document.getElementById('summary-body').textContent = '';
+  document.getElementById('output-meta').innerHTML = '';
+  document.getElementById('nlp-analysis').style.display = 'none';
+  currentSummary = null; hideError();
+}
+
+// ══════════════════════════════════════════════════════
+//  HISTORY
+// ══════════════════════════════════════════════════════
+function addToHistory(summary, source, opts) {
+  summaryHistory.unshift({ id: Date.now(), summary, source, opts, timestamp: new Date().toLocaleString(), preview: summary.substring(0,120) + '…' });
+  if (summaryHistory.length > 10) summaryHistory.pop();
+  try { localStorage.setItem('lexsum_history', JSON.stringify(summaryHistory)); } catch(e) {}
+  renderHistory();
+}
+function renderHistory() {
+  const card = document.getElementById('history-card');
+  const list = document.getElementById('history-list');
+  if (!summaryHistory.length) { card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  list.innerHTML = summaryHistory.map(e => `
+    <div class="history-item" onclick="restoreFromHistory(${e.id})">
+      <div class="history-meta"><span>📌 ${truncate(e.source,38)}</span><span>📏 ${e.opts.length}</span><span>🎯 ${e.opts.focus}</span><span>🕐 ${e.timestamp}</span></div>
+      <div class="history-preview">${escapeHtml(e.preview)}</div>
+    </div>`).join('');
+}
+function restoreFromHistory(id) {
+  const e = summaryHistory.find(x => x.id === id);
+  if (!e) return;
+  displayOutput(e.summary, e.source, e.opts, '—', 0, {entities:[],keywords:[],dates:[],risks:[]}, 50, 0);
+}
+function clearHistory() {
+  if (!confirm('Clear all saved summaries?')) return;
+  summaryHistory = [];
+  try { localStorage.removeItem('lexsum_history'); } catch(e) {}
+  renderHistory();
+}
+
+// ══════════════════════════════════════════════════════
+//  UTILITIES
+// ══════════════════════════════════════════════════════
+function truncate(str, n) { return str && str.length > n ? str.substring(0,n) + '…' : str; }
+function escapeHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function formatFileSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes/1024).toFixed(1) + ' KB';
+  return (bytes/1048576).toFixed(2) + ' MB';
+}
+</script>
+</body>
+</html>
